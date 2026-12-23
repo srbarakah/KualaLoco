@@ -40,7 +40,7 @@ for(const n of['pointerup','pointercancel'])bm.addEventListener(n,e=>{if(!BP.ptr
 bm.addEventListener('wheel',e=>{e.preventDefault();zum(e.deltaY<0?1.2:1/1.2)},{passive:false});
 $('hpb').onclick=()=>$('hp').hidden?hpOpen():hpClose();$('hpx').onclick=hpClose;$('hpk').onclick=hpOpen;$('map').onclick=ptOpen;addEventListener('resize',()=>{if(!$('pt').hidden){ptSize();ptDraw()}});
 /* ---------- Bina dunia, sedikit demi sedikit supaya telefon tak beku ---------- */
-if(!save.v)save.v={};{const say_=async(t)=>{$('go').textContent=t;await new Promise(r=>setTimeout(r,20))};petakMk();await say_('Menurap jalan…');tanah();await say_('Membina jejambat…');jejambat();landasan();trenMk();await say_('Membina mercu tanda…');mercu();pokokMk();for(let i=0;i<CKS.length;i++){jauh(CKS[i]);if(i%24==0)await say_(`Membina bangunan ${round(i/CKS.length*100)}%`)}await say_('Hampir siap…')}
+if(!save.v)save.v={};{const say_=async(t)=>{$('go').textContent=t;await new Promise(r=>setTimeout(r,20))};petakMk();await say_('Menurap jalan…');tanah();await say_('Membina jejambat…');jejambat();landasan();trenMk();await say_('Membina mercu tanda…');mercu();await say_('Membina bangunan terkenal…');terkenal();pokokMk();for(let i=0;i<CKS.length;i++){jauh(CKS[i]);if(i%24==0)await say_(`Membina bangunan ${round(i/CKS.length*100)}%`)}await say_('Hampir siap…')}
 for(const t of traf){t.wt=0;tSpawn(t)}for(const p of peds)pSpawn(p);
 /* ---------- Gelung ---------- */
 let last=0,slow=0,auto=true;const loop=t=>{if(!auto)return;requestAnimationFrame(loop);const raw=(t-last)/1000;last=t;if(document.hidden)return;const dt=clamp(raw,0,.05);

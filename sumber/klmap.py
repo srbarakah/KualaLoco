@@ -282,12 +282,63 @@ def num(v):
 woodu=unary_union(woods+[nanas])
 passR=unary_union([LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2+.5,cap_style='flat') for e in E if not e['w']['tn']])
 mainL=[LineString([NP[i] for i in e['n']]) for e in E if e['w']['r']>=1 and not e['w']['tn']];mainT=STRtree(mainL)
+# mercu tanda terkenal: guna tapak sebenar, model khas dalam L6.js
+# mercu tanda terkenal: guna tapak sebenar, model khas dalam L6.js
+LBI={28271276:('PV','Jalan Bukit Bintang'),1322901688:('TS','Jalan Imbi'),23064354:('SG','Jalan Tuanku Abdul Rahman'),585264338:('MN','Jalan Perdana'),624207709:('RS','Jalan Sultan Hishamuddin'),624207710:('RS','Jalan Sultan Hishamuddin'),899613220:('KH','Jalan Sultan Hishamuddin'),131640851:('DB','Jalan Sultan Hishamuddin'),23768012:('CM','Jalan Hang Kasturi'),190885803:('L1','Jalan Bukit Bintang'),190885797:('F8','Jalan Bukit Bintang'),28271256:('SW','Jalan Sultan Ismail'),28271270:('LY','Jalan Imbi'),1770441:('SM',None),39907518:('SN',None),659878360:('IA','Jalan Lembah'),863227716:('TM','Jalan Tun Razak'),1113555095:('LL','Jalan Hang Tuah'),23034336:('SU',(1000,-820)),801337963:('SA',(-1300,-110)),1058016980:('QC','Jalan Sultan Ismail')}
+LBX={122007489,122007485,546544619,546544618,625734761,585291290,131746462}
+NMR=C.defaultdict(list)
+for e in E:
+    if e['w']['nm']:NMR[e['w']['nm']].append(LineString([NP[i] for i in e['n']]))
+LB=[];LBP=[];LBid=set(LBI)|LBX;_g={}
+for e in LD('bangunan'):
+    if e['id'] in LBid:
+        g=geoP(e);_g[e['id']]=max(g.geoms,key=lambda q:q.area) if g.geom_type=='MultiPolygon' else g
+def loc(o,q):
+    c,s=math.cos(o['r']),math.sin(o['r']);return [[round((x-o['x'])*c-(z-o['z'])*s,2),round((x-o['x'])*s+(z-o['z'])*c,2)] for x,z in q]
+def lbmk(k,g,fr):
+    c=g.centroid if k not in('SM',) else g.minimum_rotated_rectangle.centroid;ob=list(g.minimum_rotated_rectangle.exterior.coords);best=None
+    for a,b in zip(ob,ob[1:]):
+        m=((a[0]+b[0])/2,(a[1]+b[1])/2);n=(m[0]-c.x,m[1]-c.y);l=math.hypot(*n) or 1;M=Point(m[0]+n[0]/l*3,m[1]+n[1]/l*3)
+        if isinstance(fr,tuple):d=M.distance(Point(fr))
+        elif fr in NMR:d=min(q.distance(M) for q in NMR[fr])
+        else:d=mainL[mainT.nearest(M)].distance(M)-math.dist(a,b)*.1
+        if best is None or d<best[0]:best=(d,math.atan2(n[0],n[1]))
+    q=g.simplify(.5);o=dict(k=k,x=round(c.x,2),z=round(c.y,2),r=round(best[1],4));o['p']=loc(o,list(q.exterior.coords)[:-1]);return o
+for i,(k,fr) in LBI.items():
+    if i not in _g:print('LB TIADA',i);continue
+    g=_g[i]
+    if k not in('SM','SA'):
+        q=g.difference(upl.buffer(.4)).difference(passR.buffer(-.3) if k in('PV','TS','LL','TM','QC','SW') else Polygon())
+        g=max(parts(q),key=lambda z:z.area)
+    if fr is not None and not isinstance(fr,tuple) and fr not in NMR:print('jalan tiada',k,fr)
+    o=lbmk(k,g,fr);LBP.append(_g[i])
+    if k=='TS':o['q']=[loc(o,list(_g[j].simplify(.6).exterior.coords)[:-1]) for j in(546544619,546544618)]
+    if k in('PV','SU'):o['f']=loc(o,[dict(PV=(888,-92),SU=(850,-1015))[k]])[0]
+    if k=='MN':o['m']=loc(o,[(-1466,649)])[0]
+    if i==624207709:o['t']=[loc(o,[(x,z)])[0]+[r] for x,z,r in[(-1266,760.5,4.4),(-1297.5,798.5,4.6),(-1304,823,8),(-1313.5,855,8.4),(-1320,889,8),(-1331,909.7,4.6),(-1326,954.3,4.6),(-1306.5,960.8,4.4)]]
+    if k=='SM':
+        a=_g[131746462].minimum_rotated_rectangle;v=list(a.exterior.coords);v=loc(o,v);L1=math.dist(v[0],v[1]);L2=math.dist(v[1],v[2]);u=(v[0],v[1]) if L1>L2 else (v[1],v[2]);l=max(L1,L2);ca=loc(o,[(a.centroid.x,a.centroid.y)])[0]
+        ux,uz=(u[1][0]-u[0][0])/l,(u[1][1]-u[0][1])/l;o['a']=dict(x=ca[0],z=ca[1],ux=ux,uz=uz,nx=uz,nz=-ux,l=l,w=min(L1,L2),n=9)
+    LB.append(o)
+gm=unary_union([_g[625734761],_g[585291290]]);o=dict(k='MB',x=round(gm.centroid.x,2),z=round(gm.centroid.y,2),r=0,p=[]);o['q']=[loc(o,list(_g[j].minimum_rotated_rectangle.exterior.coords)[:4]) for j in(625734761,585291290)];LB.append(o);LBP.append(gm)
+_s=[(308,-1541),(317,-1544),(335,-1523),(383,-1465),(414,-1476),(445,-1488),(466,-1454),(475,-1423)]
+LB.append(dict(k='SB',x=383,z=-1465,r=0,y=13.5,p=[[x-383,z+1465] for x,z in _s]))
+_q=[LineString([P(*c) for c in f['geometry']['coordinates']]) for f in F if f['properties'].get('name')=='Jalan Petaling']
+if _q:
+    pts=[c for l in _q for c in l.coords];pts=[c for c in pts if abs(c[0]+818)<90 and abs(c[1]-401)<230];a=min(pts,key=lambda c:c[1]);b=max(pts,key=lambda c:c[1]);print('petaling',a,b)
+    for u,v in((a,b),(b,a)):
+        r=math.atan2(u[0]-v[0],u[1]-v[1]);LB.append(dict(k='PS',x=round(u[0],2),z=round(u[1],2),r=round(r,4),w=5.2,p=[]))
+LBU=unary_union(LBP);LBpr=prepared.prep(LBU.buffer(.5));print('mercu terkenal',[o['k'] for o in LB])
 raw=[]
 for e in LD('bangunan'):
     g=geoP(e)
     if g is None or g.is_empty:continue
     if g.geom_type=='MultiPolygon':g=max(g.geoms,key=lambda q:q.area)
     if g.geom_type!='Polygon' or g.area<14 or not BB.contains(g.centroid):continue
+    if e['id'] in LBid:continue
+    _t=e['tags']
+    if LBpr.intersects(g) and num(_t.get('height'))<60 and num(_t.get('building:levels'))<18 and g.intersection(LBU).area>g.area*.5:continue
+    if LBpr.contains(g.representative_point()) and ('building:part' in _t or _t.get('building') in('roof','yes') or not _t.get('height')) and 'Residence' not in _t.get('name','') and 'Tower' not in _t.get('name',''):continue
     raw.append((e['tags'],g))
 NEAR=lambda c,x,z,r:math.hypot(c.x-x,c.y-z)<r
 ZT=dict(kgbaru=(2,2.4),cina=(3,3.4),chowkit=(3,4),pudu=(3,4),bb=(3,5),taman=(2,3))
@@ -341,7 +392,7 @@ def gaya(t,g,h,z):
     if h>30:return [1,1,2,2,2,3,3,3,2,1][r] if b in('commercial','office','yes') else 3
     return 2 if r<8 else 9
 ce0=lambda q:abs(q.centroid.x)+abs(q.centroid.y)
-used=[];nbT=STRtree([g for t,g,p in R_]);mainP=prepared.prep(mainr);allT=[]
+BP_+=[q for q in LBP];used=[];nbT=STRtree([g for t,g,p in R_]);mainP=prepared.prep(mainr);allT=[]
 for i,(t,g,p) in sorted(enumerate(R_),key=lambda q:-q[1][1].area):
     if i in drop:continue
     c=g.centroid;z=zon(c.x,c.y);h=tinggi(t,g,z);h0=num(t.get('min_height')) or num(t.get('building:min_level'))*3.4;s=gaya(t,g,h,z)
@@ -354,7 +405,7 @@ for i,(t,g,p) in sorted(enumerate(R_),key=lambda q:-q[1][1].area):
     if h0<4.5 and s!=7:
         q=g.difference(passR)
         if h>2:q=q.difference(upl.buffer(.2))
-        q=q.difference(parit)
+        q=q.difference(parit).difference(LBU)
         if q.area<g.area*.97:q=q.buffer(-.4,join_style='mitre').buffer(.4,join_style='mitre')
     if s==7:q=g.difference(upl.buffer(.5)) if upl.intersects(g) else g
     for q in parts(q):
@@ -402,7 +453,7 @@ for e in LD('tempat'):
             if t['highway']=='traffic_signals' or t.get('crossing')=='traffic_signals':SG.append([j,round(lines[j].project(Point(x,z)),1)])
     if t.get('name'):PL[t['name']].append((x,z,t))
 print('lintasan',len(ZB),'isyarat',len(SG),'pokok sebenar',len(RT))
-for n,k in [('KLCC','Suria KLCC'),('Pavilion','Pavilion Kuala Lumpur'),('Dataran Merdeka','Dataran Merdeka'),('Petaling Street','Jalan Petaling'),('Central Market','Pasar Seni'),('Masjid Jamek','Masjid Jamek Kuala Lumpur'),('Menara KL','Menara Kuala Lumpur'),('Merdeka 118',(-478,646)),('Jalan Alor','Jalan Alor'),('TRX','The Exchange TRX'),('Berjaya Times Square','Berjaya Times Square'),('Bukit Bintang','Lot 10'),('Sungei Wang','Sungei Wang Plaza'),('Low Yat','Plaza Low Yat'),('LaLaport BBCC','LaLaport Bukit Bintang City Centre'),('Sogo','Sogo'),('Quill City Mall','Quill City Mall'),('Masjid Negara','Masjid Negara'),('Muzium Kesenian Islam','Muzium Kesenian Islam Malaysia'),('Muzium Negara','Muzium Negara'),('Kampung Baru','Masjid Jamek Kampung Baru'),('Pintasan Saloma','Pintasan Saloma'),('Chow Kit',P(101.6983,3.1625)),('Pasar Pudu','Pasar Pudu'),('LRT Pudu','AG10 SP10 Pudu'),('LRT Hang Tuah','AG9 SP9 Hang Tuah'),('LRT Dang Wangi','KJ12 Dang Wangi'),('LRT Ampang Park','KJ9 Ampang Park'),('Stesen Kereta Api KL',P(101.6935,3.1396)),('Hospital Tung Shin','Hospital Tung Shin')]:
+for n,k in [('KLCC','Suria KLCC'),('Pavilion','Pavilion Kuala Lumpur'),('Dataran Merdeka','Dataran Merdeka'),('Petaling Street','Jalan Petaling'),('Central Market','Pasar Seni'),('Masjid Jamek','Masjid Jamek Kuala Lumpur'),('Menara KL','Menara Kuala Lumpur'),('Merdeka 118',(-478,646)),('Jalan Alor','Jalan Alor'),('TRX','The Exchange TRX'),('Berjaya Times Square','Berjaya Times Square'),('Bukit Bintang','Lot 10'),('Sungei Wang','Sungei Wang Plaza'),('Low Yat','Plaza Low Yat'),('LaLaport BBCC','LaLaport Bukit Bintang City Centre'),('Sogo','Sogo'),('Quill City Mall','Quill City Mall'),('Masjid Negara','Masjid Negara'),('Muzium Kesenian Islam','Muzium Kesenian Islam Malaysia'),('Muzium Negara','Muzium Negara'),('Kampung Baru','Masjid Jamek Kampung Baru'),('Pintasan Saloma','Pintasan Saloma'),('Chow Kit',P(101.6983,3.1625)),('Pasar Pudu','Pasar Pudu'),('LRT Pudu','AG10 SP10 Pudu'),('LRT Hang Tuah','AG9 SP9 Hang Tuah'),('LRT Dang Wangi','KJ12 Dang Wangi'),('LRT Ampang Park','KJ9 Ampang Park'),('Stesen Kereta Api KL',P(101.6935,3.1396)),('Hospital Tung Shin','Hospital Tung Shin'),('Dayabumi',(-1215,280)),('Stadium Merdeka',(-468,908)),('Menara Maybank',(-622,19))]:
     q=k if isinstance(k,tuple) else (PL.get(k) or [None])[0]
     if q is None:print('TIADA',n);continue
     TMP.append([n,round(q[0],1),round(q[1],1)])
@@ -477,8 +528,8 @@ for k,e in enumerate(E):
     L=LineString([NP[i] for i in e['n']]);pts=[];
     for i,y in zip(e['n'],e['y']):pts+=[round(NP[i][0],1),round(NP[i][1],1),round(float(y),2)]
     EO.append([nn(e['n'][0]),nn(e['n'][-1]),round(w['w'],2),w['n'],int(w['one']),w['r'],ni[nm],(2 if e['w']['tn'] else 1 if e['up'] else 0),pts]);m=L.interpolate(.5,normalized=True);CK[ci(m.x,m.y)]['ed'].append(k)
-out=dict(bb=[round(v,1) for v in(X0,Z0,X1,Z1)],cs=CS,nx=nx,nz=nz,ck=CK,names=NM,e=EO,nn=len(use),rel=[[round(v,1) for c in q.coords for v in c] for q in rels],tm=TMP,zb=ZB,sg=SG,mono=[[int(k=='monorail'),[round(v,1) for c in q.coords for v in c]] for q,k in mono],lm=[[t,round(x,1),round(z,1),r,R] for t,x,z,r,R in lmk],river=[[round(v,1) for c in q.simplify(2).coords for v in c] for q,_ in rivers],park=[[round(v,1) for c in q.simplify(4).exterior.coords for v in c] for q in parts(grass) if q.area>900])
-s=json.dumps(out,separators=(',',':'));open('../assets/kl3.json','w').write(s);print('MB',len(s)/1e6,'segi tiga',tot,'petak',nx,nz)
+out=dict(bb=[round(v,1) for v in(X0,Z0,X1,Z1)],cs=CS,nx=nx,nz=nz,ck=CK,names=NM,e=EO,nn=len(use),rel=[[round(v,1) for c in q.coords for v in c] for q in rels],tm=TMP,lb=LB,zb=ZB,sg=SG,mono=[[int(k=='monorail'),[round(v,1) for c in q.coords for v in c]] for q,k in mono],lm=[[t,round(x,1),round(z,1),r,R] for t,x,z,r,R in lmk],river=[[round(v,1) for c in q.simplify(2).coords for v in c] for q,_ in rivers],park=[[round(v,1) for c in q.simplify(4).exterior.coords for v in c] for q in parts(grass) if q.area>900])
+s=json.dumps(out,separators=(',',':'));open('../assets/kl4.json','w').write(s);print('MB',len(s)/1e6,'segi tiga',tot,'petak',nx,nz)
 # gambar semakan
 from PIL import Image,ImageDraw
 sc=.6;im=Image.new('RGB',(int((X1-X0)*sc),int((Z1-Z0)*sc)),'#c9c4b6');d=ImageDraw.Draw(im);t=lambda q:[((x-X0)*sc,(z-Z0)*sc) for x,z in q]

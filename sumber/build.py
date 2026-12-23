@@ -4,7 +4,7 @@ O='lama/';L=open(O+'versi13.txt').read().split('\n');g=lambda a,b:'\n'.join(L[a-
 def r(s,a,b,n=1):
     assert s.count(a)==n,(a[:70],s.count(a));return s.replace(a,b)
 hp=g(115,229);assert hp.startswith('const $=')
-hp=r(hp,"im.length+3","im.length+4");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl3':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
+hp=r(hp,"im.length+3","im.length+4");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl4':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
 hp=r(hp,'format:T.RGBAFormat,type:HF};','format:T.RGBAFormat,type:HF,stencilBuffer:true};')
 bl=g(230,249);i=bl.index('const PAS=');bl=bl[i:] if i>=0 else bl
 bl="const C=56,N=6,sign_L=v=>v<0?-1:1,BND=[],NEO=[];\n"+bl
@@ -31,7 +31,7 @@ i=k4.index('let tod=0,envT=-1;');k4=k4[:i]+"""let tod=0,skT_=0;const skyU=SKY.ma
  if((skT_-=dt)<0){skT_=.3;const e=lerp(a.e,b.e,f);S.traverse(o=>{const m=o.material;if(m&&m.isMeshStandardMaterial&&!ENV.has(m))ENV.set(m,m.envMapIntensity)});for(const[m,v]of ENV)m.envMapIntensity=v*e;for(const[m,v]of EMM)m.emissiveIntensity=v*L*(L>2?1.25:1);const q=.75+.22*L;signM.color.setScalar(min(1.6,q));shopM.color.setScalar(min(1.7,.85+.3*L));gloM.color.setScalar(1.2+.5*L)}};
 """
 for n,e in zip(['l:1,f','l:1.9,f','l:3.2,f','l:1.6,f'],[1,.5,.13,.42]):k4=r(k4,n,f'e:{e},'+n)
-js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,k4,open('K5.js').read()])
+js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,open('L6.js').read(),k4,open('K5.js').read()])
 open('../index.html','w').write(open('head.html').read()+js+'\n})();\n</script></body></html>\n')
 open('/tmp/a.js','w').write('(async()=>{'+js+'})')
 print(subprocess.run(['node','--check','/tmp/a.js'],capture_output=True,text=True).stderr[:900]);print(len(js))
