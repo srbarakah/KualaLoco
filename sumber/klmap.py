@@ -8,30 +8,54 @@ random.seed(4)
 LA0,LO0=3.1475,101.7050;KX=111320*math.cos(math.radians(LA0));KZ=110574
 P=lambda lo,la:((lo-LO0)*KX,-(la-LA0)*KZ)
 X0,Z1=P(101.688,3.132);X1,Z0=P(101.722,3.163);BB=box(X0,Z0,X1,Z1);print('luas',X1-X0,Z1-Z0)
-F=json.load(__import__('gzip').open('peta.geojson.gz','rt'))['features']
-LW={'motorway':3,'trunk':3,'primary':3,'secondary':2,'tertiary':2,'residential':1,'unclassified':1,'living_street':1}
-RK={'motorway':6,'trunk':5,'primary':4,'secondary':3,'tertiary':2,'residential':1,'unclassified':1,'living_street':0}
+LD=lambda f:json.load(__import__('gzip').open('data/'+f+'.json.gz','rt'))['elements']
+from shapely.ops import polygonize
+def geoP(e):
+    if e['type']=='way':
+        g=e.get('geometry') or []
+        if len(g)<4 or g[0]!=g[-1]:return None
+        return Polygon([P(q['lon'],q['lat']) for q in g]).buffer(0)
+    o=[];i=[]
+    for m in e.get('members',[]):
+        g=m.get('geometry') or []
+        if len(g)>1:(i if m.get('role')=='inner' else o).append(LineString([P(q['lon'],q['lat']) for q in g]))
+    f=lambda L:unary_union(list(polygonize(unary_union(L)))) if L else Polygon()
+    return f(o).difference(f(i)).buffer(0) if o else None
+F=[]
+for e in LD('jalan'):
+    g=e.get('geometry')
+    if e['type']!='way' or not g or len(g)<2:continue
+    F.append(dict(properties=e['tags'],geometry=dict(type='LineString',coordinates=[(q['lon'],q['lat']) for q in g])))
+KWr=LD('kawasan');KW=[(e['tags'],geoP(e)) for e in KWr];KW=[(t,g) for t,g in KW if g is not None and not g.is_empty]
+KWL=[(e['tags'],[P(q['lon'],q['lat']) for q in e['geometry']]) for e in KWr if e['type']=='way']
+LW={'motorway':3,'trunk':3,'primary':3,'secondary':2,'tertiary':2,'residential':1,'unclassified':1,'living_street':1,'service':1}
+RK={'motorway':6,'trunk':5,'primary':4,'secondary':3,'tertiary':2,'residential':1,'unclassified':1,'living_street':0,'service':0}
 nodes={};NP=[];ways=[]
 def nid(p,ly):
     k=(round(p[0],1),round(p[1],1))
     if k not in nodes:nodes[k]=len(NP);NP.append(p)
     return nodes[k]
-rivers=[];waters=[];parks=[];mono=[];ped=[]
+woods=[];foot=[];pedA=[];rels=[];rivers=[];waters=[];parks=[];mono=[];ped=[]
 def parts(g):return [g] if g.geom_type in('LineString','Polygon') else [q for q in getattr(g,'geoms',[]) if q.geom_type in('LineString','Polygon')]
 for f in F:
     p=f['properties'];g=f['geometry']
-    if g['type']=='Polygon':
-        q=Polygon([P(*c) for c in g['coordinates'][0]]).buffer(0).intersection(BB)
-        if 'leisure' in p:parks+=parts(q)
-        elif p.get('natural')=='water':waters+=parts(q)
-        continue
     L=LineString([P(*c) for c in g['coordinates']])
-    if 'waterway' in p:rivers+=[(q,p.get('name','')) for q in parts(L.intersection(BB))];continue
     if p.get('railway') in('monorail','light_rail'):
         if p.get('tunnel')!='yes':mono+=[(q,p['railway']) for q in parts(L.simplify(.4).intersection(BB))]
         continue
-    h=p.get('highway')
-    if not h or p.get('tunnel') in('yes','building_passage'):continue
+    h=p.get('highway');tn=p.get('tunnel')=='yes'
+    if p.get('railway')=='rail' and not tn and p.get('bridge') in(None,'no'):rels+=parts(L.simplify(.3).intersection(BB));continue
+    try:ly0=int(p.get('layer','0'))
+    except:ly0=0
+    if h in('footway','path','steps','cycleway'):
+        if p.get('tunnel') is None and ly0==0 and p.get('bridge') is None and p.get('indoor')!='yes' and not p.get('level'):foot.append(L)
+        continue
+    if h=='pedestrian' and p.get('area')=='yes':
+        if not tn and ly0==0 and len(g['coordinates'])>3:pedA.append(Polygon([P(*c) for c in g['coordinates']]).buffer(0))
+        continue
+    if h!='pedestrian' and (h or '').replace('_link','') not in LW:continue
+    if h=='pedestrian' and (tn or ly0!=0):continue
+    if h=='service' and (tn or p.get('service')=='parking_aisle' or (ly0!=0 and p.get('bridge') is None) or p.get('indoor')=='yes' or L.length<9 or (p.get('service')=='driveway' and L.length<22)):continue
     if h=='pedestrian':ped+=parts(L.intersection(BB));continue
     b=h.replace('_link','');one=p.get('oneway')=='yes' or p.get('junction')=='roundabout' or h=='motorway'
     try:n=int(p.get('lanes','0').split(';')[0])
@@ -39,12 +63,41 @@ for f in F:
     if not n:n=1 if '_link' in h else LW[b]*(1 if one else 2)
     if not one:n=max(n,2)
     w=max(n*3.25+.9,5.2 if one else 6.8)
+    if h=='service':n=1;w=4.4 if one or p.get('service') else 5.4
     try:ly=int(p.get('layer','0'))
     except:ly=0
     br=p.get('bridge') not in(None,'no')
     co=[P(*c) for c in g['coordinates']]
     if p.get('oneway')=='-1':co=co[::-1];one=True
-    ways.append(dict(co=co,w=w,n=n,one=one,r=RK[b]+(0 if '_link' not in h else -.5),nm=p.get('name') or p.get('ref') or '',br=br,ly=ly if br or ly>0 else 0,lk='_link' in h))
+    if tn:
+        d=[]
+        for a_,b_ in zip(co,co[1:]):
+            k_=max(1,int(math.dist(a_,b_)//9));d+=[(a_[0]+(b_[0]-a_[0])*i/k_,a_[1]+(b_[1]-a_[1])*i/k_) for i in range(k_)]
+        co=d+[co[-1]]
+    ways.append(dict(tn=tn,sv=h=='service',co=co,w=w,n=n,one=one,r=RK[b]+(0 if '_link' not in h else -.5),nm=p.get('name') or p.get('ref') or '',br=br,ly=-1 if tn else ly if br or ly>0 else 0,lk='_link' in h))
+for t,g in KW:
+    q=g.intersection(BB)
+    if t.get('natural')=='water' or t.get('waterway')=='riverbank':waters+=parts(q)
+    elif t.get('leisure') in('park','garden','pitch','playground','golf_course','stadium') or t.get('landuse') in('grass','forest','meadow','recreation_ground','cemetery','greenfield','greenery','village_green','flowerbed') or t.get('natural') in('wood','scrub','shrubbery','grassland'):
+        parks+=[z for z in parts(q) if z.geom_type=='Polygon' and z.area>12]
+        if t.get('landuse')=='forest' or t.get('natural')in('wood','scrub'):woods+=parts(q)
+wu=unary_union(waters)
+for t,c in KWL:
+    if t.get('waterway') in('river','stream') and t.get('tunnel') is None and len(c)>1:
+        for q in parts(LineString(c).intersection(BB)):
+            if q.length>3 and q.buffer(2).intersection(wu).area<q.buffer(2).area*.4:rivers.append((q,t.get('name','') if t['waterway']=='river' else 'x'))
+RD=lambda c:(round(c[0],1),round(c[1],1))
+ek=set(RD(c) for w in ways if w['tn'] for c in(w['co'][0],w['co'][-1]))
+for _ in range(3):
+    ad=set()
+    for w in ways:
+        if not w['tn'] and not w.get('dn') and not w['sv'] and any(RD(c) in ek for c in(w['co'][0],w['co'][-1])):
+            co=w['co'];d=[]
+            for a_,b_ in zip(co,co[1:]):
+                k_=max(1,int(math.dist(a_,b_)//9));d+=[(a_[0]+(b_[0]-a_[0])*i/k_,a_[1]+(b_[1]-a_[1])*i/k_) for i in range(k_)]
+            w['co']=d+[co[-1]];w['dn']=1
+            for c in(co[0],co[-1]):ad.add(RD(c))
+    ek|=ad
 # potong sempadan, pecah di simpang
 cnt=C.Counter()
 for w in ways:
@@ -81,7 +134,7 @@ for i,e in enumerate(E):
     if not e['w']['br'] and e['w']['ly']<=0:continue
     for j in tree.query(lines[i]):
         o=E[j]
-        if j==i or o['w']['ly']>=e['w']['ly'] or set(o['n'])&set(e['n']):continue
+        if j==i or o['w']['ly']>=e['w']['ly'] or o['w']['tn'] or set(o['n'])&set(e['n']):continue
         q=lines[i].intersection(lines[j])
         if q.is_empty:continue
         for pt in([q] if q.geom_type=='Point' else getattr(q,'geoms',[])):
@@ -108,33 +161,69 @@ for it in range(4):
             v=h-d*SL
             if v>H2[b]+.01:H2[b]=v;heapq.heappush(pq,(-v,b))
     ch=np.abs(H2-Hn).max();Hn=H2;print('tinggi',it,round(ch,2),round(Hn.max(),1),(Hn>.5).sum())
+# terowong: turun dari simpang aras tanah, paling dalam 5.8 m
+def _dj(src):
+    D={k:0 for k in src};q=[(0,k) for k in D];heapq.heapify(q)
+    while q:
+        d,k=heapq.heappop(q)
+        if d>D[k]:continue
+        for b,l in adj[k]:
+            if d+l<D.get(b,1e9) and d+l<900:D[b]=d+l;heapq.heappush(q,(d+l,b))
+    return D
+tnN=set(i for e in E if e['w']['tn'] for i in e['n']);dg=C.Counter()
 for e in E:
-    y=[Hn[i] for i in e['n']];e['y']=y;e['up']=max(y)>.35
+    if not e['w']['tn']:dg[e['n'][0]]+=1;dg[e['n'][-1]]+=1
+GJ=[k for k in range(len(NP)) if dg[k]>2 or Hn[k]>.05]
+Dj=_dj(GJ);Dt=_dj(tnN);SD=.12
+for k in range(len(NP)):
+    if Hn[k]<.05 and k in Dt:
+        y=min(5.8,SD*Dj.get(k,1e9),max(0,5.8-SD*Dt[k]))
+        if y>.12:Hn[k]=-y
+_dn=set(k for k in range(len(NP)) if Hn[k]<-.1);_sn=set()
+for k in list(_dn):
+    if k in _sn:continue
+    st=[k];_sn.add(k);cp=[]
+    while st:
+        q=st.pop();cp.append(q)
+        for b,_ in adj[q]:
+            if b in _dn and b not in _sn:_sn.add(b);st.append(b)
+    if min(Hn[q] for q in cp)>-4.9:
+        for q in cp:Hn[q]=0
+print('terowong nod',len(tnN),'dalam',round(Hn.min(),1),(Hn<-4.9).sum())
+for e in E:
+    y=[Hn[i] for i in e['n']];e['y']=y;e['up']=max(y)>.35 or min(y)<-.3;e['dn']=min(y)<-.3
 # jalan aras tanah
-g=[LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2,cap_style='round',quad_segs=4,join_style='round') for e in E if not e['up'] or min(e['y'])<.3]
-road=unary_union(g).simplify(.12)
-rv=[q.buffer(9 if 'Klang' in n else 6.5,cap_style='flat',quad_segs=4) for q,n in rivers];water=unary_union(rv+[q for q in waters if q.area>900]).intersection(BB)
-water=water.difference(road.buffer(1.2)).simplify(.3)
-pav=road.buffer(3.1,quad_segs=3).difference(road).difference(water).intersection(BB)
+g=[LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2,cap_style='round',quad_segs=4,join_style='round') for e in E if not e['up'] or (min(e['y'])<.3 and not e['dn'])]
+paritL=[]
+for e in E:
+    if not e['dn']:continue
+    run=[]
+    for i,y in zip(e['n'],list(e['y'])+[0]):
+        if y>-.05:run.append(NP[i])
+        else:
+            if len(run)>1:g.append(LineString(run).buffer(e['w']['w']/2,cap_style='flat'))
+            run=[]
+    if len(run)>1:g.append(LineString(run).buffer(e['w']['w']/2,cap_style='flat'))
+    for a,b,ya,yb in zip(e['n'],e['n'][1:],e['y'],e['y'][1:]):
+        if min(ya,yb)<-.05 and max(ya,yb)>-4.95:paritL.append(LineString([NP[a],NP[b]]).buffer(e['w']['w']/2+.35,cap_style='flat'))
+parit=unary_union(paritL)
+road=unary_union(g).difference(parit).simplify(.12)
+rv=[q.buffer(9 if 'Klang' in n else 6.5,cap_style='flat',quad_segs=4) for q,n in rivers];water=unary_union(rv+[q for q in waters if q.area>60]).intersection(BB)
+water=water.difference(road.buffer(1.2)).difference(parit).simplify(.3)
+mainr=unary_union([LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2) for e in E if not e['w']['sv'] and not e['up']])
+pav=unary_union([mainr.buffer(3.1,quad_segs=3),road.buffer(.5,quad_segs=2)]).difference(road).difference(water).intersection(BB)
 upl=unary_union([LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2+.6,cap_style='flat') for e in E if e['up']])
 pav=pav.difference(upl) if False else pav
-pedu=unary_union([q.buffer(5) for q in ped]).difference(road).difference(water).difference(pav)
-pav=unary_union([pav,pedu]).simplify(.1)
+pedu=unary_union([q.buffer(4) for q in ped]+pedA+[q.buffer(1.1,cap_style='flat',quad_segs=2) for q in foot]).intersection(BB).difference(road).difference(water).difference(pav)
+pav=unary_union([pav,pedu]).difference(parit).simplify(.12)
 grass=unary_union(parks).difference(road).difference(pav).difference(water).simplify(.4)
-wood=box(X0,P(0,3.1525)[1],P(101.6915,0)[0],P(0,3.1365)[1]) # Taman Tasik dan kawasan Parlimen
-wood=wood.difference(road.buffer(3.2)).difference(water)
-nanas=Point(*P(101.7040,3.1522)).buffer(170).difference(road.buffer(3.5))
-grass=unary_union([grass,wood,nanas]).difference(water).simplify(.4)
+nanas=Point(*P(101.7038,3.1522)).buffer(150).difference(road.buffer(1.5)).difference(pav)
+grass=unary_union([grass,nanas]).difference(water).difference(parit).simplify(.4)
 print('luas jalan',road.area/1e6,'pav',pav.area/1e6,'air',water.area/1e6)
 # ---------- mercu tanda ----------
-LM=[('W',3.15785,101.71165,.785,60),('L',3.15283,101.70383,0,46),('Z',3.14165,101.70065,0,46),('X',3.14210,101.71880,0,46),('D',3.14862,101.69447,-1.5,44),('J',3.14893,101.69560,2.4,26)]
-lmk=[(t,)+P(lo,la)+(r,R) for t,la,lo,r,R in LM]
-KEEP=unary_union([Point(x,z).buffer(R) for t,x,z,r,R in lmk]+[Point(*P(101.6933,3.1479)).buffer(62)])
+lmk=[('W',755,-1152,.707,75),('L',-138,-593,0,40),('Z',-478,646,-.4,46),('X',1522,629,.47,40),('D',-1157,-122,-1.77,20),('J',-1032,-155,-1.89,40)]
 # ---------- bangunan ----------
-hard=unary_union([road.buffer(2.9),upl.buffer(2.5),water.buffer(2),KEEP,unary_union(parks),nanas]+[q.buffer(7) for q,_ in mono])
-hp=[p for p in parts(hard)] if hard.geom_type!='Polygon' else [hard]
 from shapely import prepared
-hprep=prepared.prep(hard)
 def zon(x,z):
     lo=LO0+x/KX;la=LA0-z/KZ
     if lo<101.6918 and la>3.1365:return 'taman'
@@ -147,95 +236,153 @@ def zon(x,z):
     if la>3.1475 and lo>101.7045:return 'klcc'
     if 3.1385<la<3.1480 and lo>101.7120:return 'trx'
     return 'biasa'
-MX={'taman':[(5,.10,'h'),(6,.04,'o')],'kgbaru':[(5,.72,'h'),(0,.14,'s'),(3,.14,'t')],'cina':[(0,.86,'s'),(2,.07,'o'),(4,.07,'f')],'chowkit':[(0,.72,'s'),(2,.1,'o'),(3,.1,'t'),(4,.08,'f')],'pudu':[(0,.58,'s'),(4,.2,'f'),(3,.16,'t'),(2,.06,'o')],'bb':[(0,.44,'s'),(6,.2,'m'),(2,.16,'o'),(1,.12,'g'),(3,.08,'t')],'brick':[(0,.4,'s'),(3,.24,'t'),(4,.14,'f'),(2,.14,'o')],'klcc':[(1,.38,'g'),(2,.26,'o'),(3,.26,'t'),(6,.06,'m'),(0,.04,'s')],'trx':[(1,.26,'g'),(3,.28,'t'),(2,.18,'o'),(6,.08,'m'),(0,.2,'s')],'biasa':[(0,.2,'s'),(2,.28,'o'),(3,.27,'t'),(1,.14,'g'),(4,.11,'f')]}
-DM={0:lambda:(7.2,15+random.random()*7,random.choice([7.4,10.8,10.8,14.2])),1:lambda:(random.uniform(26,40),random.uniform(24,36),60+150*random.random()**1.8),2:lambda:(random.uniform(26,46),random.uniform(20,32),24+95*random.random()**1.9),3:lambda:(random.uniform(24,34),random.uniform(20,28),44+105*random.random()**1.7),4:lambda:(random.uniform(34,52),random.uniform(12,15),random.uniform(16,48)),5:lambda:(random.uniform(9,13),random.uniform(9,13),random.uniform(4,7)),6:lambda:(random.uniform(45,75),random.uniform(36,56),random.uniform(20,34))}
-class Grid:
-    def __init__(s,c=40):s.c=c;s.d=C.defaultdict(list)
-    def cells(s,b):return [(i,j) for i in range(int(b[0]//s.c),int(b[2]//s.c)+1) for j in range(int(b[1]//s.c),int(b[3]//s.c)+1)]
-    def add(s,p):
-        for k in s.cells(p.bounds):s.d[k].append(p)
-    def hit(s,p):
-        for k in s.cells(p.bounds):
-            for q in s.d[k]:
-                if q.intersects(p):return True
-        return False
-G=Grid();BL=[]
-order=sorted([e for e in E if not e['up'] and e['w']['r']<5.5],key=lambda e:(-e['w']['r'],random.random()))
-def rect(x,z,dx,dz,w,d):return Polygon([(x-dx*w/2,z-dz*w/2),(x+dx*w/2,z+dz*w/2),(x+dx*w/2-dz*d,z+dz*w/2+dx*d),(x-dx*w/2-dz*d,z-dz*w/2+dx*d)])
-def cuba(x,z,dx,dz,st):
-    w,d,h=DM[st]()
-    if st==0:
-        for n in range(random.randint(4,11),0,-1):
-            r=rect(x+dx*(n-1)*3.6,z+dz*(n-1)*3.6,dx,dz,n*7.2-.05,d)
-            if BB.contains(r) and not hprep.intersects(affinity.scale(r,.99,.97)) and not G.hit(affinity.scale(r,.985,.95)):return r,h,n*7.2
-        return None
-    for k in(1,.8,.62):
-        if st==0 and k<1:d*=k;ww=w
-        else:ww=w*k;d=d*(k if k<1 else 1)
-        if d<9 or ww<6:return None
-        r=rect(x,z,dx,dz,ww-.05,d);sh=affinity.scale(r,.985,.985)
-        if BB.contains(r) and not hprep.intersects(sh) and not G.hit(affinity.scale(r,.96,.96)):return r,h*(1 if k==1 else .85),ww
-    return None
-for pas in range(2):
-  for e in order:
-    for s in(1,-1):
-        L=LineString([NP[i] for i in e['n']]);l=L.length
-        if l<9:continue
-        off=e['w']['w']/2+3.3;t=4+random.random()*3;blk=0;st=None
-        while t<l-3:
-            p=L.interpolate(t);q=L.interpolate(min(l,t+1));dx,dz=q.x-p.x,q.y-p.y;m=math.hypot(dx,dz) or 1;dx/=m;dz/=m
-            if s<0:dx,dz=-dx,-dz
-            zn=zon(p.x,p.y)
-            if not blk:
-                r=random.random();st=None
-                for a,pr,_ in MX[zn]:
-                    r-=pr
-                    if r<0:st=a;break
-                blk=1
-            if st is None or(pas and st in(1,6)):t+=12;blk=0;continue
-            set_=0 if st==0 else random.uniform(1,5)+pas*0
-            # depan bangunan menghadap jalan: kiri jalan ialah (dz,-dx)
-            fx,fz=p.x-dz*(off+set_)*1,p.y+dx*(off+set_)*1
-            g_=cuba(fx,fz,dx,dz,st)
-            if g_ is None and st not in(0,5):
-                g_=cuba(fx,fz,dx,dz,0 if zn in('cina','chowkit','pudu','bb','brick','biasa') else 5 if zn in('kgbaru','taman') else 2 if random.random()<.3 else 0);
-                if g_:st2=0 if zn not in('kgbaru','taman') and abs(g_[2]/7.2-round(g_[2]/7.2))<1e-6 else 5 if g_[1]<7.5 else 2
-            else:st2=st
-            blk-=1
-            if g_:
-                r,h,w=g_;G.add(r);BL.append((r,h,st2));t+=w+(random.uniform(2,6) if st2==0 else random.uniform(3,9))
-            else:t+=6
-# isi bahagian dalam blok
-blkp=BB.difference(road.buffer(3.2)).difference(water.buffer(2)).difference(grass);bpp=prepared.prep(blkp)
-for _ in range(26000):
-    x,z=random.uniform(X0+20,X1-20),random.uniform(Z0+20,Z1-20)
-    if not bpp.contains(Point(x,z)):continue
-    zn=zon(x,z);k=tree.nearest(Point(x,z));L=lines[k]
-    if L.distance(Point(x,z))>170:continue
-    t=L.project(Point(x,z));p=L.interpolate(max(0,t-1));q=L.interpolate(min(L.length,t+1));dx,dz=q.x-p.x,q.y-p.y;m=math.hypot(dx,dz) or 1
-    st=random.choices([1,2,3,4,5,6],{'klcc':[5,4,5,0,0,1],'trx':[4,3,5,1,0,1],'bb':[2,3,4,1,0,2],'taman':[0,.4,0,0,1,.2],'kgbaru':[0,.2,.8,.6,6,0],'cina':[0,2,1,3,0,1],'chowkit':[0,2,2,3,0,1],'pudu':[0,1,3,5,0,1]}.get(zn,[1,3,4,3,0,1]))[0]
-    if zn=='taman' and random.random()<.8:continue
-    g_=cuba(x,z,dx/m,dz/m,st)
-    if g_ and not G.hit(g_[0].buffer(9)):G.add(g_[0]);BL.append((g_[0],max(9,g_[1]*(random.random()**1.3*.8+.2)) if st in(1,2,3) else g_[1],st))
-print('bangunan',len(BL),C.Counter(b[2] for b in BL))
-# ---------- pokok ----------
+def num(v):
+    try:return float(str(v).split(';')[0].split()[0].replace('m','').replace(',','.'))
+    except:return 0
+woodu=unary_union(woods+[nanas])
+passR=unary_union([LineString([NP[i] for i in e['n']]).buffer(e['w']['w']/2+.5,cap_style='flat') for e in E if not e['w']['tn']])
+mainL=[LineString([NP[i] for i in e['n']]) for e in E if e['w']['r']>=1 and not e['w']['tn']];mainT=STRtree(mainL)
+raw=[]
+for e in LD('bangunan'):
+    g=geoP(e)
+    if g is None or g.is_empty:continue
+    if g.geom_type=='MultiPolygon':g=max(g.geoms,key=lambda q:q.area)
+    if g.geom_type!='Polygon' or g.area<14 or not BB.contains(g.centroid):continue
+    raw.append((e['tags'],g))
+NEAR=lambda c,x,z,r:math.hypot(c.x-x,c.y-z)<r
+ZT=dict(kgbaru=(2,2.4),cina=(3,3.4),chowkit=(3,4),pudu=(3,4),bb=(3,5),taman=(2,3))
+R_=[]
+for t,g in raw:
+    c=g.centroid;n=t.get('name','');h=num(t.get('height'));isp='building:part' in t and 'building' not in t
+    if NEAR(c,755,-1152,95) and (isp or 'Berkembar' in n or n.startswith('Tower ')):continue
+    if NEAR(c,-138,-593,45) or (NEAR(c,-478,646,60) and (h>120 or 'Merdeka' in n)) or n=='The Exchange 106' or NEAR(c,-1032,-155,42):continue
+    if NEAR(c,-1170,-124,95) and isp or (NEAR(c,-1170,-124,110) and g.area<60):continue
+    if isp and num(t.get('min_height'))==0 and h==0 and not num(t.get('building:levels')):continue
+    R_.append([t,g,isp])
+pt=[(i,g) for i,(t,g,p) in enumerate(R_) if p];ptT=STRtree([g for _,g in pt]);drop=set()
+for i,(t,g,p) in enumerate(R_):
+    if p:continue
+    q=[pt[j][1] for j in ptT.query(g) if num(R_[pt[j][0]][0].get('min_height'))<3 and pt[j][1].representative_point().within(g)]
+    if q and unary_union(q).intersection(g).area>g.area*.55:drop.add(i)
+# buang tapak bertindih sama
+BL=[];BP_=[];cntB=C.Counter()
+def tinggi(t,g,z):
+    h=num(t.get('height'));lv=num(t.get('building:levels'))
+    if h:return h
+    if lv:return lv*(3.1 if lv>12 else 3.4)+.8
+    b=t.get('building') or 'yes';A=g.area;rn=random.random()
+    if b in('house','detached','bungalow','semidetached_house'):return 5.6 if rn<.6 else 3.4
+    if b=='terrace':return 7.4
+    if b in('apartments','residential','dormitory'):return random.choice([17,20.6,34,48]) if A>350 else 13.6
+    if b=='hotel':return random.uniform(28,62) if A>400 else 17
+    if b=='office':return random.uniform(30,75) if A>700 else 17
+    if b in('shed','garage','service','hut','kiosk','toilets','guardhouse'):return 3.3
+    if b in('school','mosque','church','temple','public','civic','university','college'):return 10.6
+    if b in('parking',):return 14
+    if b in('retail',) and A>2500:return 19
+    if b=='construction':return 12
+    if A<60:return 3.4 if rn<.6 else 6.8
+    if z in ZT and A<900:lo,hi=ZT[z];return round(random.uniform(lo,hi))*3.4+.6
+    if A<420:return round(random.uniform(2,4))*3.4+.6
+    if A<1500:return round(random.uniform(3,7))*3.4
+    return round(random.uniform(4,9))*3.4
+def gaya(t,g,h,z):
+    b=t.get('building') or t.get('building:part') or 'yes';A=g.area
+    if 'Sultan Abdul Samad' in t.get('name',''):return 8
+    if b.startswith('yes;roof') or b in('roof','carport','canopy'):return 7
+    if b in('house','detached','bungalow','semidetached_house') or (z in('kgbaru','taman') and h<8 and A<260 and b=='yes'):return 5
+    if b in('apartments','residential','dormitory'):return 3 if h>22 else 4
+    if (t.get('shop')=='mall' or b in('retail','mall','supermarket')) and A>2200:return 6
+    if h<=18.5 and A<1300 and b not in('school','hospital','train_station','parking','office'):return 0
+    r=(int(g.centroid.x*7)+int(g.centroid.y*13))%10
+    if b=='hotel':return 2 if r<5 else 3
+    if b=='parking':return 9
+    if h>70:return 1 if r<5 else 3 if r<8 else 2
+    if h>30:return [1,1,2,2,2,3,3,3,2,1][r] if b in('commercial','office','yes') else 3
+    return 2 if r<8 else 9
+used=[];mainP=prepared.prep(mainr);allT=[]
+for i,(t,g,p) in sorted(enumerate(R_),key=lambda q:-q[1][1].area):
+    if i in drop:continue
+    c=g.centroid;z=zon(c.x,c.y);h=tinggi(t,g,z);h0=num(t.get('min_height')) or num(t.get('building:min_level'))*3.4;s=gaya(t,g,h,z)
+    ly=num(t.get('layer'))
+    if s==7:
+        h0=(5.3 if mainP.intersects(g) else 3.4) if not h0 else h0;h=max(h0+.3,min(h if num(t.get('height')) else h0+.35,h0+1.2))
+    elif not h0 and (ly>=1 or t.get('building')=='bridge'):h0=5.6;h=max(h,h0+3.4)
+    if h<=h0:continue
+    q=g
+    if h0<4.5 and s!=7:
+        q=g.difference(passR)
+        if h>2:q=q.difference(upl.buffer(.2))
+        q=q.difference(parit)
+        if q.area<g.area*.97:q=q.buffer(-.4,join_style='mitre').buffer(.4,join_style='mitre')
+    if s==7:q=g.difference(upl.buffer(.5)) if upl.intersects(g) else g
+    for q in parts(q):
+        if q.geom_type!='Polygon' or q.area<14:continue
+        q=q.simplify(.45 if q.area<900 else .8)
+        if q.geom_type!='Polygon' or q.is_empty or q.area<14:continue
+        A=q.area;ob=q.minimum_rotated_rectangle
+        if ob.geom_type!='Polygon':continue
+        oc=list(ob.exterior.coords)[:4];a_=math.dist(oc[0],oc[1]);b_=math.dist(oc[1],oc[2]);rect=A/ob.area
+        s_=s
+        if s==0 and h0==0 and h>=6 and rect>.86 and min(a_,b_)>4.2 and max(a_,b_)<140 or s==5 and rect>.8 and min(a_,b_)>4 and h0==0 or s in(1,2,3) and rect>.94 and h0==0 and min(a_,b_)>9 and not p and h>16:
+            best=None
+            for k in range(4):
+                m=((oc[k][0]+oc[(k+1)%4][0])/2,(oc[k][1]+oc[(k+1)%4][1])/2);n_=(m[0]-c.x,m[1]-c.y);l=math.hypot(*n_) or 1;M=Point(m[0]+n_[0]/l*2,m[1]+n_[1]/l*2)
+                j=mainT.nearest(M);dd=min(60,mainL[j].distance(M));L_=math.dist(oc[k],oc[(k+1)%4]);sc_=dd-min(L_,40)*.22
+                if best is None or sc_<best[0]:best=(sc_,k)
+            k=best[1];pp=[oc[(k+i_)%4] for i_ in range(4)]
+            rec=[s_,round(h,1)]+[round(v,1) for w_ in pp for v in w_];cntB['kotak',s_]+=1
+        else:
+            if s_==5 or (s_==0 and h<5):s_=9
+            cc=list(q.exterior.coords)[:-1]
+            if sum((x2-x1)*(y2+y1) for (x1,y1),(x2,y2) in zip(cc,cc[1:]+cc[:1]))>0:cc=cc[::-1]
+            rec=[10+s_,round(h,1),round(h0,1)]+[round(v,1) for w_ in cc for v in w_];cntB['poli',s_]+=1
+        ce=q.representative_point();BL.append((ce.x,ce.y,rec))
+        if h0<14:BP_.append(q)
+print('bangunan',len(BL),cntB,'buang',len(drop))
+bT=STRtree(BP_)
+def bhit(x,z,r):
+    q=Point(x,z).buffer(r)
+    return any(BP_[j].intersects(q) for j in bT.query(q))
+# pokok, lintasan, lampu isyarat dan tempat sebenar
+RT=[];ZB=[];SG=[];TMP=[];PL=C.defaultdict(list);eT=STRtree(lines)
+for e in LD('tempat'):
+    t=e['tags'];q=e.get('center',e);x,z=P(q['lon'],q['lat'])
+    if not BB.contains(Point(x,z)):continue
+    if t.get('natural')=='tree':
+        if not bhit(x,z,.5):RT.append((x,z,2 if 'palm' in (t.get('genus','')+t.get('species','')+t.get('leaf_type','')).lower() else random.choice([0,0,1]),random.uniform(.9,1.35)))
+    elif t.get('highway') in('crossing','traffic_signals'):
+        j=eT.nearest(Point(x,z));j=int(j)
+        if lines[j].distance(Point(x,z))<1.2 and not E[j]['up'] and not E[j]['w']['sv']:
+            if t['highway']=='crossing' and t.get('crossing') not in('unmarked','no'):ZB.append([j,round(lines[j].project(Point(x,z)),1)])
+            if t['highway']=='traffic_signals' or t.get('crossing')=='traffic_signals':SG.append([j,round(lines[j].project(Point(x,z)),1)])
+    if t.get('name'):PL[t['name']].append((x,z,t))
+print('lintasan',len(ZB),'isyarat',len(SG),'pokok sebenar',len(RT))
+for n,k in [('KLCC','Suria KLCC'),('Pavilion','Pavilion Kuala Lumpur'),('Dataran Merdeka','Dataran Merdeka'),('Petaling Street','Jalan Petaling'),('Central Market','Pasar Seni'),('Masjid Jamek','Masjid Jamek Kuala Lumpur'),('Menara KL','Menara Kuala Lumpur'),('Merdeka 118',(-478,646)),('Jalan Alor','Jalan Alor'),('TRX','The Exchange TRX'),('Berjaya Times Square','Berjaya Times Square'),('Bukit Bintang','Lot 10'),('Sungei Wang','Sungei Wang Plaza'),('Low Yat','Plaza Low Yat'),('LaLaport BBCC','LaLaport Bukit Bintang City Centre'),('Sogo','Sogo'),('Quill City Mall','Quill City Mall'),('Masjid Negara','Masjid Negara'),('Muzium Kesenian Islam','Muzium Kesenian Islam Malaysia'),('Muzium Negara','Muzium Negara'),('Kampung Baru','Masjid Jamek Kampung Baru'),('Pintasan Saloma','Pintasan Saloma'),('Chow Kit',P(101.6983,3.1625)),('Pasar Pudu','Pasar Pudu'),('LRT Pudu','AG10 SP10 Pudu'),('LRT Hang Tuah','AG9 SP9 Hang Tuah'),('LRT Dang Wangi','KJ12 Dang Wangi'),('LRT Ampang Park','KJ9 Ampang Park'),('Stesen Kereta Api KL',P(101.6935,3.1396)),('Hospital Tung Shin','Hospital Tung Shin')]:
+    q=k if isinstance(k,tuple) else (PL.get(k) or [None])[0]
+    if q is None:print('TIADA',n);continue
+    TMP.append([n,round(q[0],1),round(q[1],1)])
+print('tempat',len(TMP))
+# pokok tepi jalan
 TR=[]
 for e in E:
-    if e['up'] or e['w']['r']<1.4:continue
+    if e['up'] or e['w']['sv'] or e['w']['r']<1:continue
     L=LineString([NP[i] for i in e['n']]);t=8
     while t<L.length-6:
         p=L.interpolate(t);q=L.interpolate(t+.5);dx,dz=q.x-p.x,q.y-p.y;m=math.hypot(dx,dz) or 1
         for s in(1,-1):
             x,z=p.x-dz/m*s*(e['w']['w']/2+2.3),p.y+dx/m*s*(e['w']['w']/2+2.3);pt=Point(x,z)
-            if random.random()<(.62 if zon(x,z) in('klcc','trx','taman','biasa') else .25):TR.append((x,z,random.choice([0,0,1,1,2]),random.uniform(.9,1.5)))
+            if random.random()<.3:TR.append((x,z,random.choice([0,0,1,1,2]),random.uniform(.9,1.5)))
         t+=random.uniform(12,17)
-rp=prepared.prep(road.buffer(1.4));wp=prepared.prep(water.buffer(.5));TR=[t for t in TR if not rp.contains(Point(t[0],t[1])) and not wp.contains(Point(t[0],t[1])) and not G.hit(Point(t[0],t[1]).buffer(1.2))]
+rp=prepared.prep(road.buffer(1.4));wp=prepared.prep(water.buffer(.5));TR=[t for t in TR if not rp.contains(Point(t[0],t[1])) and not wp.contains(Point(t[0],t[1])) and not bhit(t[0],t[1],1.2)]
+TR+=RT
+padang=prepared.prep(unary_union([g for t,g in KW if t.get('leisure') in('pitch','stadium','playground')]+[Point(-1262,-126).buffer(85)]))
 kp=prepared.prep(unary_union([Point(x,z).buffer(R*.8) for t,x,z,r,R in lmk]))
 for q in parts(grass):
-    b=q.bounds;n=int(q.area/(70 if q.centroid.x<P(101.6925,0)[0] or q.distance(nanas)<5 else 170));pp=prepared.prep(q)
+    b=q.bounds;n=int(q.area/(60 if q.distance(woodu)<1 else 420));pp=prepared.prep(q)
     for _ in range(n):
         x,z=random.uniform(b[0],b[2]),random.uniform(b[1],b[3])
-        if pp.contains(Point(x,z)) and not kp.contains(Point(x,z)) and not G.hit(Point(x,z).buffer(2)):TR.append((x,z,random.choice([0,0,1,1,3]),random.uniform(1.1,1.9)))
+        if not padang.contains(Point(x,z)) and pp.contains(Point(x,z)) and not kp.contains(Point(x,z)) and not bhit(x,z,2):TR.append((x,z,random.choice([0,0,1,1,3]),random.uniform(1.1,1.9)))
 print('pokok',len(TR))
 # ---------- petak 200 m ----------
 CS=200;nx=math.ceil((X1-X0)/CS);nz=math.ceil((Z1-Z0)/CS)
@@ -249,7 +396,7 @@ def tri(poly):
     return V,I
 b64=lambda a,t:base64.b64encode(np.asarray(a,dtype=t).tobytes()).decode()
 CK=[];tot=0
-kerb=road.boundary;blk0=BB.difference(unary_union([road,pav,water,grass])).simplify(.1)
+kerb=road.boundary;blk0=BB.difference(unary_union([road,pav,water,grass,parit])).simplify(.1)
 for j in range(nz):
     for i in range(nx):
         ox,oz=X0+i*CS,Z0+j*CS;bx=box(ox,oz,min(X1,ox+CS),min(Z1,oz+CS));c={'x':round(ox+CS/2,2),'z':round(oz+CS/2,2)}
@@ -266,18 +413,7 @@ for j in range(nz):
         wl=water.boundary.intersection(bx);c['wl']=[b64(np.round((np.array(q.coords)-[ox+CS/2,oz+CS/2])*100),'<i2') for q in([wl] if wl.geom_type=='LineString' else getattr(wl,'geoms',[])) if q.geom_type=='LineString' and q.length>.5]
         c['b']=[];c['t']=[];c['e']=[];CK.append(c)
 ci=lambda x,z:min(nz-1,max(0,int((z-Z0)//CS)))*nx+min(nx-1,max(0,int((x-X0)//CS)))
-LMK=[('W',360,46),('D',300,13),('J',240,14),('Z',220,24),('L',230,30),('X',190,40)]
-_lm={}
-for t,x,z,*_ in lmk:_lm[t]=(x,z)
-def cap(p,h,s):
-    if s in(1,2,3):h=9+(h-9)*(1 if hash((round(p.x),round(p.y)))%10<3 else .5)
-    for t,R_,c in LMK:
-        d=math.hypot(p.x-_lm[t][0],p.y-_lm[t][1])
-        if d<R_:h=min(h,c*(.55+.45*d/R_)*(.7+.3*((round(p.x)*7+round(p.y)*13)%10)/9))
-    return max(7 if s!=5 else 3.2,h)
-_kr=LineString([_lm['W'],(790,-1290)]).buffer(48);BL=[(r,cap(r.centroid,h,s),s) for r,h,s in BL if not r.intersects(_kr)]
-for r,h,s in BL:
-    p=r.centroid;CK[ci(p.x,p.y)]['b'].append([s,round(h,1)]+[round(v,1) for q in list(r.exterior.coords)[:4] for v in q])
+for b_ in BL:CK[ci(b_[0],b_[1])]['b'].append(b_[2])
 for x,z,k,s in TR:CK[ci(x,z)]['t']+=[round(x,1),round(z,1),k,round(s,2)]
 # graf dipadatkan: hanya nod hujung
 NM=[''];ni={'':0};EO=[];use={}
@@ -289,12 +425,12 @@ for k,e in enumerate(E):
     if nm not in ni:ni[nm]=len(NM);NM.append(nm)
     L=LineString([NP[i] for i in e['n']]);pts=[];
     for i,y in zip(e['n'],e['y']):pts+=[round(NP[i][0],1),round(NP[i][1],1),round(float(y),2)]
-    EO.append([nn(e['n'][0]),nn(e['n'][-1]),round(w['w'],2),w['n'],int(w['one']),w['r'],ni[nm],int(e['up']),pts]);m=L.interpolate(.5,normalized=True);CK[ci(m.x,m.y)]['e'].append(k)
-out=dict(bb=[round(v,1) for v in(X0,Z0,X1,Z1)],cs=CS,nx=nx,nz=nz,ck=CK,names=NM,e=EO,nn=len(use),mono=[[int(k=='monorail'),[round(v,1) for c in q.coords for v in c]] for q,k in mono],lm=[[t,round(x,1),round(z,1),r,R] for t,x,z,r,R in lmk],river=[[round(v,1) for c in q.simplify(2).coords for v in c] for q,_ in rivers],park=[[round(v,1) for c in q.simplify(4).exterior.coords for v in c] for q in parts(grass) if q.area>900])
-s=json.dumps(out,separators=(',',':'));open('../assets/kl.json','w').write(s);print('MB',len(s)/1e6,'segi tiga',tot,'petak',nx,nz)
+    EO.append([nn(e['n'][0]),nn(e['n'][-1]),round(w['w'],2),w['n'],int(w['one']),w['r'],ni[nm],(2 if e['w']['tn'] else 1 if e['up'] else 0),pts]);m=L.interpolate(.5,normalized=True);CK[ci(m.x,m.y)]['e'].append(k)
+out=dict(bb=[round(v,1) for v in(X0,Z0,X1,Z1)],cs=CS,nx=nx,nz=nz,ck=CK,names=NM,e=EO,nn=len(use),rel=[[round(v,1) for c in q.coords for v in c] for q in rels],tm=TMP,zb=ZB,sg=SG,mono=[[int(k=='monorail'),[round(v,1) for c in q.coords for v in c]] for q,k in mono],lm=[[t,round(x,1),round(z,1),r,R] for t,x,z,r,R in lmk],river=[[round(v,1) for c in q.simplify(2).coords for v in c] for q,_ in rivers],park=[[round(v,1) for c in q.simplify(4).exterior.coords for v in c] for q in parts(grass) if q.area>900])
+s=json.dumps(out,separators=(',',':'));open('../assets/kl2.json','w').write(s);print('MB',len(s)/1e6,'segi tiga',tot,'petak',nx,nz)
 # gambar semakan
 from PIL import Image,ImageDraw
-sc=.42;im=Image.new('RGB',(int((X1-X0)*sc),int((Z1-Z0)*sc)),'#c9c4b6');d=ImageDraw.Draw(im);t=lambda q:[((x-X0)*sc,(z-Z0)*sc) for x,z in q]
+sc=.6;im=Image.new('RGB',(int((X1-X0)*sc),int((Z1-Z0)*sc)),'#c9c4b6');d=ImageDraw.Draw(im);t=lambda q:[((x-X0)*sc,(z-Z0)*sc) for x,z in q]
 for g_,c in((grass,'#8fb573'),(pav,'#ded9cc'),(water,'#4a8fb0'),(road,'#55585e')):
     for q in parts(g_):
         d.polygon(t(q.exterior.coords),fill=c)
@@ -304,11 +440,12 @@ for q in parts(road):
         d.polygon(t(r.coords),fill='#c9c4b6')
 for q in parts(grass):d.polygon(t(q.exterior.coords),fill='#8fb573')
 for q in parts(water):d.polygon(t(q.exterior.coords),fill='#4a8fb0')
-CO=['#c8683c','#4a7fa8','#e8e8e4','#e8d8b0','#c8b8d8','#a86a4a','#d850a0']
-for r,h,s in BL:d.polygon(t(r.exterior.coords),fill=CO[s],outline='#333')
+CO=['#c8683c','#4a7fa8','#e8e8e4','#e8d8b0','#c8b8d8','#a86a4a','#d850a0','#999999','#a8573a','#bbbbaa']
+for x_,z_,b_ in BL:
+    c=b_[3:] if b_[0]>9 else b_[2:];d.polygon(t(list(zip(c[::2],c[1::2]))),fill=CO[b_[0]%10],outline='#333')
 for e in E:
     if e['up']:
-        for a,b,ya in zip(e['n'],e['n'][1:],e['y']):d.line(t([NP[a],NP[b]]),fill=(255,int(max(0,200-ya*14)),40),width=max(2,int(e['w']['w']*sc)))
+        for a,b,ya in zip(e['n'],e['n'][1:],e['y']):d.line(t([NP[a],NP[b]]),fill=(255,int(max(0,200-ya*14)),40) if ya>=0 else '#4030ff',width=max(2,int(e['w']['w']*sc)))
 for q,_ in mono:d.line(t(q.coords),fill='#d020d0',width=2)
 for tt,x,z,r,R in lmk:d.ellipse([(x-X0-R)*sc,(z-Z0-R)*sc,(x-X0+R)*sc,(z-Z0+R)*sc],outline='red',width=3);d.text(((x-X0)*sc,(z-Z0)*sc),tt,fill='red')
 im.save('peta.png')
