@@ -4,7 +4,7 @@ O='lama/';L=open(O+'versi13.txt').read().split('\n');g=lambda a,b:'\n'.join(L[a-
 def r(s,a,b,n=1):
     assert s.count(a)==n,(a[:70],s.count(a));return s.replace(a,b)
 hp=g(115,229);assert hp.startswith('const $=')
-hp=r(hp,"im.length+3","im.length+4");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl2':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
+hp=r(hp,"im.length+3","im.length+4");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl3':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
 hp=r(hp,'format:T.RGBAFormat,type:HF};','format:T.RGBAFormat,type:HF,stencilBuffer:true};')
 bl=g(230,249);i=bl.index('const PAS=');bl=bl[i:] if i>=0 else bl
 bl="const C=56,N=6,sign_L=v=>v<0?-1:1,BND=[],NEO=[];\n"+bl
