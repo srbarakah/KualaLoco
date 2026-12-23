@@ -27,7 +27,7 @@ d=open(O+'D.js').read()
 d=r(d,"const n=round(v.h/(PI/2))*(PI/2),e=n-v.h;","const e=P.jh===undefined?9:wrap(P.jh+(abs(wrap(P.jh-v.h))>PI/2?PI:0)-v.h);")
 d=r(d,"v.x+c*r-e*s,.035,","v.x+c*r-e*s,P.y+.05,")
 k3=open('K3.js').read();k4=open('K4.js').read()
-k4=r(k4,'//@BUNYI',aud);k4=r(k4,'//@KAWAL','');k4=r(k4,'/* ---------- Langkah ---------- */\nconst masuk=','const masuk=');k4=r(k4,'const step=dt=>',ctl+'\nconst step=dt=>')
+aud=r(aud,"hit:()=>beep(150,.22,'sawtooth',.14,0,40)",'hit:()=>hentam()');aud=r(aud,"door:()=>beep(210,.09,'square',.08)",'door:()=>pintuB()');aud=re.sub(r"horn:\(\)=>\{.*?\},door",'horn:()=>honBetul(),door',aud);k4=r(k4,'//@BUNYI',aud);k4=r(k4,'//@KAWAL','');k4=r(k4,'/* ---------- Langkah ---------- */\nconst masuk=','const masuk=');k4=r(k4,'const step=dt=>',ctl+'\nconst step=dt=>')
 i=k4.index('let tod=0,envT=-1;');k4=k4[:i]+"""let tod=0,skT_=0;const skyU=SKY.material.uniforms,EMM=[shopFM,flatFM,...towM,kembM,pncM].map(m=>[m,m.emissiveIntensity]),ENV=new Map,skyStep=dt=>{tod=save.sky=='auto'?todOf(save.h):+save.sky;const i=floor(tod)%4,f=tod-floor(tod),a=KY[i],b=KY[(i+1)%4],m=(p,q)=>p.map((v,k)=>lerp(v,q[k],f)),s=m(a.s,b.s),u=m(a.u,b.u),g=m(a.f,b.f);skyU.k.value.set(...s);sun.color.setRGB(...u);sun.intensity=1;S.fog.color.setRGB(...g);S.fog.near=130;S.fog.far=2500;mF.uniforms.ex.value=lerp(a.x,b.x,f);const L=lerp(a.l,b.l,f);poolM.opacity=.13*L*L*.55+.03;beamM.opacity=min(.75,.06+.2*(L-1)*1.1);flaM.opacity=min(1,.35+L*.2);
  if((skT_-=dt)<0){skT_=.3;const e=lerp(a.e,b.e,f);S.traverse(o=>{const m=o.material;if(m&&m.isMeshStandardMaterial&&!ENV.has(m))ENV.set(m,m.envMapIntensity)});for(const[m,v]of ENV)m.envMapIntensity=v*e;for(const[m,v]of EMM)m.emissiveIntensity=v*L*(L>2?1.25:1);const q=.75+.22*L;signM.color.setScalar(min(1.6,q));shopM.color.setScalar(min(1.7,.85+.3*L));gloM.color.setScalar(1.2+.5*L)}};
 """
@@ -40,12 +40,15 @@ m2=r(m2,"const bikeM=(col,box,kind)=>{const k=kind||(box?'kapcai':['kapcai','sku
 k4=r(k4,"const mkV=(k,c)=>{","const mkV=(k,c)=>{if(k[0]=='_')return modM(k);")
 k4=r(k4,"const store=()=>{try{","const store=()=>{try{localStorage.klMod=V.mk[0]=='_'?V.mk:'';")
 k4=r(k4,"const sp_=V.mk=='sport'","const sp_=V.mk=='sport'||V.mk[0]=='_'")
+i=k4.index("if(AC){const t=AC.currentTime,ge=v?gearOf(V)");j=k4.index('present()',i);k4=k4[:i]+'bunyiStep();'+k4[j:]
 k5=open('K5.js').read()
 k5=r(k5,"hpPage('Kenderaan',`","hpPage('Kenderaan',row('mod+','Tambah kereta sendiri','Pilih fail .glb. Disimpan dalam telefon ni sahaja')+(V.mk[0]=='_'?row('modu','Ubah '+VS[V.mk][0].replace(/</g,''),'Pusing, saiz, padam'):'')+`")
 k5=r(k5,"k=>{if(k[0]=='c'&&+k[1]>=0","k=>{if(k=='mod+')return hpModIn();if(k=='modu')return hpMod(V.mk);if(k[0]=='c'&&+k[1]>=0")
 k5=r(k5,"await say_('Hampir siap…')","await say_('Hampir siap…');await modMula()")
-k5=r(k5,"window.kl={","window.kl={modTambah,MODS,modPadam,")
-js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,open('L6.js').read(),k4,open('K6.js').read(),open('V7.js').read(),open('MOD.js').read(),k5])
+k5=r(k5,"window.kl={","window.kl={get AC(){return AC},get bMas(){return bMas},get bRpm(){return bRpm},bunyiStep,honBetul,modTambah,MODS,modPadam,")
+k5=r(k5,"hpPage('Kenderaan',","hpPage('Kenderaan',row('enj','Bunyi enjin: '+ENJ[enjOf(V.mk)],'Sentuh untuk tukar bunyi '+VS[V.mk][0].replace(/</g,''))+")
+k5=r(k5,"if(k[0]=='c'&&+k[1]>=0","if(k=='enj')return hpEnj();if(k[0]=='c'&&+k[1]>=0")
+js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,open('L6.js').read(),k4,open('K6.js').read(),open('V7.js').read(),open('MOD.js').read(),open('BUNYI.js').read(),k5])
 open('../index.html','w').write(open('head.html').read()+js+'\n})();\n</script></body></html>\n')
 open('/tmp/a.js','w').write('(async()=>{'+js+'})')
 print(subprocess.run(['node','--check','/tmp/a.js'],capture_output=True,text=True).stderr[:900]);print(len(js))
