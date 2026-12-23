@@ -1,0 +1,30 @@
+name: Ambil data peta
+on:
+  push:
+    branches: [data-osm]
+    paths: ['.github/workflows/peta.yml']
+permissions:
+  contents: write
+jobs:
+  ambil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: data-osm}
+      - name: Muat turun OpenStreetMap
+        run: |
+          mkdir -p data
+          B='3.1300,101.6855,3.1650,101.7245'
+          get(){ for i in 1 2 3 4 5; do
+              if curl -sSf -m 280 -A 'KualaLoco-peta/1.0 (github.com/srbarakah/KualaLoco)' --data-urlencode "data=[out:json][timeout:240][bbox:$B];$2" https://overpass-api.de/api/interpreter -o "data/$1.json" && python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(sys.argv[1],len(d['elements']),d.get('remark'));sys.exit(0 if d['elements'] else 1)" "data/$1.json"; then gzip -9f "data/$1.json"; sleep 15; return 0; fi
+              echo "cuba lagi $i"; sleep 40; done; return 1; }
+          get bangunan '(way[building];relation[building];way["building:part"];relation["building:part"];);out geom;'
+          get jalan '(way[highway];way[railway];);out geom;'
+          get kawasan '(way[natural];way[landuse];way[leisure];way[waterway];relation[natural];relation[landuse];relation[leisure];way["area:highway"];way[barrier];);out geom;'
+          get tempat '(nwr[name][amenity];nwr[name][tourism];nwr[name][shop=mall];nwr[name][historic];nwr[name][railway=station];nwr[name][station];node[highway=traffic_signals];node[highway=crossing];node[natural=tree];node[place];);out center;'
+      - name: Simpan
+        run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add data && git commit -m "Data OpenStreetMap pusat bandar KL" && git push
