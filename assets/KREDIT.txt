@@ -28,3 +28,6 @@ Kenderaan: model asli Kota Lampu, bukan jenama sebenar
 three.js r128: lesen MIT
 
 Peta jalan, sungai, taman dan landasan: (c) OpenStreetMap contributors, Open Database License (ODbL). https://www.openstreetmap.org/copyright
+
+Motor sport: "Face Layers Blender Add-on 3d Model motorcycle" oleh Split Studios (https://sketchfab.com/splitcg), CC BY 4.0, https://sketchfab.com/3d-models/face-layers-blender-add-on-3d-model-motorcycle-4de4e09bedbe483f814778b19839036c. Diubah: diringkaskan dan diwarna semula.
+Kereta sport: "Car Concept", glTF Sample Assets, Khronos Group, CC BY 4.0, https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept, asal Unity Fan (CC0). Diubah: diringkaskan, logo dibuang. Lesen: https://creativecommons.org/licenses/by/4.0/

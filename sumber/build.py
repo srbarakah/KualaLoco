@@ -4,7 +4,7 @@ O='lama/';L=open(O+'versi13.txt').read().split('\n');g=lambda a,b:'\n'.join(L[a-
 def r(s,a,b,n=1):
     assert s.count(a)==n,(a[:70],s.count(a));return s.replace(a,b)
 hp=g(115,229);assert hp.startswith('const $=')
-hp=r(hp,"im.length+3","im.length+4");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl4':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
+hp=r(hp,"v_polisp.jpg'","v_polisp.jpg v_motor.jpg v_motorp.jpg v_motorn.jpg'");hp=r(hp,'const present=()=>','let present=()=>');hp=r(hp,"const S=new T.Scene();","T.ShaderChunk.fog_fragment=T.ShaderChunk.fog_fragment.replace('float fogFactor = smoothstep( fogNear, fogFar, fogDepth );','float fg_=max(fogDepth-fogNear,0.)/fogFar;float fogFactor=1.-exp(-fg_*fg_*1.9-fg_*.75);');const S=new T.Scene();");hp=r(hp,"im.length+3","im.length+6");hp=r(hp,"...['people','cars','bikes'].map(k","...['people','cars','bikes','kl','parkir1','kend2'].map(k");hp=r(hp,"fetch(`assets/${k}.json`)","fetch(`assets/${k=='kl'?'kl4':k}.json`)");hp=r(hp,"52,1,.15,1400","52,1,.3,3400")
 hp=r(hp,'format:T.RGBAFormat,type:HF};','format:T.RGBAFormat,type:HF,stencilBuffer:true};')
 bl=g(230,249);i=bl.index('const PAS=');bl=bl[i:] if i>=0 else bl
 bl="const C=56,N=6,sign_L=v=>v<0?-1:1,BND=[],NEO=[];\n"+bl
@@ -31,7 +31,12 @@ i=k4.index('let tod=0,envT=-1;');k4=k4[:i]+"""let tod=0,skT_=0;const skyU=SKY.ma
  if((skT_-=dt)<0){skT_=.3;const e=lerp(a.e,b.e,f);S.traverse(o=>{const m=o.material;if(m&&m.isMeshStandardMaterial&&!ENV.has(m))ENV.set(m,m.envMapIntensity)});for(const[m,v]of ENV)m.envMapIntensity=v*e;for(const[m,v]of EMM)m.emissiveIntensity=v*L*(L>2?1.25:1);const q=.75+.22*L;signM.color.setScalar(min(1.6,q));shopM.color.setScalar(min(1.7,.85+.3*L));gloM.color.setScalar(1.2+.5*L)}};
 """
 for n,e in zip(['l:1,f','l:1.9,f','l:3.2,f','l:1.6,f'],[1,.5,.13,.42]):k4=r(k4,n,f'e:{e},'+n)
-js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,open('L6.js').read(),k4,open('K6.js').read(),open('K5.js').read()])
+m2=r(m2,"const m=hook(std({map:carT[tn][0],roughnessMap:carT[tn][1],side:0,envMapIntensity:1.3}),PMT);","const m=hook(new T.MeshPhysicalMaterial({map:carT[tn][0],roughnessMap:carT[tn][1],envMapIntensity:1.3,roughness:.85,metalness:0,clearcoat:1,clearcoatRoughness:.05}),[...PMT,['#include <lights_physical_fragment>','#include <lights_physical_fragment>\\nmaterial.clearcoat*=vP.r;']]);")
+m2=r(m2,"(o,k,q)=>{const id=o+k+q;if(vG[id])return vG[id];const d=AST[o][k][q],","(o,k,q,lv=0)=>{const id=o+k+q+lv;if(vG[id])return vG[id];let d=(k=='kupe'?AST.kend2.kupe:o=='bikes'&&k=='sport'?AST.kend2.motor:AST[o][k])[q];if(Array.isArray(d))d=d[min(lv,d.length-1)];const ")
+m2=r(m2,"dec(d.p,Int16Array),1/7000","dec(d.p,Int16Array),1/(d.s||7000)")
+m2=r(m2,'const carM=(col,cop,kind)=>{',open('KEND.js').read()+"const carM=(col,cop,kind)=>{if(kind=='kupe')return kupeM(col);")
+m2=r(m2,"const bikeM=(col,box,kind)=>{const k=kind||(box?'kapcai':['kapcai','skuter','kapcai'][mN++%3]),","const bikeM=(col,box,kind)=>{const k=kind||(box?'kapcai':['kapcai','skuter','kapcai'][mN++%3]);if(k=='sport')return motorM(col);const ")
+js='\n'.join([hp,bl,lamp,lm0,mk,sky,m2,d,k3,open('L6.js').read(),k4,open('K6.js').read(),open('V7.js').read(),open('K5.js').read()])
 open('../index.html','w').write(open('head.html').read()+js+'\n})();\n</script></body></html>\n')
 open('/tmp/a.js','w').write('(async()=>{'+js+'})')
 print(subprocess.run(['node','--check','/tmp/a.js'],capture_output=True,text=True).stderr[:900]);print(len(js))
