@@ -35,4 +35,6 @@ Kereta sport: "Car Concept", glTF Sample Assets, Khronos Group, CC BY 4.0, https
 Bunyi enjin petrol: "Renault 19 underhood acceleration" oleh lovretta (CC0). Diesel: "Diesel engine starting revving and stopping" oleh chlund (CC0). Lori: rakaman craigsmith 487151 dan 487162 (CC0), Freesound. Enjin prestasi: gelung engine-sim (MIT, AngeTheGreat) daripada projek Tesla-Pi (BSD 3-Clause, Copyright (c) 2026 Tesla-Pi contributors; (c) 2022 Marc Dubois), lihat assets/bunyi/LESEN.txt.
 
 
+Helikopter: "MD 500" oleh VTX (https://sketchfab.com/VTX_car), CC BY-NC-SA 4.0, https://sketchfab.com/3d-models/md-500-8f3123774eb549cd80a84c6e3fc9359d. Diubah: diringkaskan, senjata dan tulisan dibuang. Fail air.json dan air.jpg dikongsi di bawah lesen yang sama, bukan untuk tujuan komersial.
+
 Bentuk Litar Sepang: f1-circuits oleh Tomislav Bacinger, lesen MIT. https://github.com/bacinger/f1-circuits
