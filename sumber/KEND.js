@@ -1,3 +1,4 @@
+const kemekM=m=>{m.PK=1;m.U={...(m.U||{}),pkA:{value:[0,1,2,3,4].map(()=>new T.Vector4(0,0,0,.001))},pkB:{value:[0,1,2,3,4].map(()=>new T.Vector3)}};return m};
 
 /* ---- kenderaan buatan artis (CC BY): motor sport & kereta sport, dengan tahap perincian ikut jarak ---- */
 const KLOD=[],klod=(g,o,k,L)=>{g.lodK=[o,k,L];g.lv=0;KLOD.push(g)},klodStep=()=>{for(let i=KLOD.length;i--;){const g=KLOD[i];if(!g.parent){KLOD.splice(i,1);continue}if(!g.visible)continue;const d=hypot(g.position.x-cam.position.x,g.position.z-cam.position.z),q=d<13?0:d<38?1:d<90?2:3;if(q!=g.lv){g.lv=q;const[o,k,L]=g.lodK;for(const[m,n]of L)m.geometry=vgeo(o,k,n,q)}}};
